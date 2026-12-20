@@ -1,6 +1,6 @@
 import json
 import os
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
@@ -115,6 +115,22 @@ def rooms(hotel_id: Annotated[int, Path(gt=0, le=2**31 - 1)],
         "arrivalDate": arrivalDate.isoformat(), "departureDate": departureDate.isoformat(),
         "guestsCount": guestsCount,
     }))
+
+
+@app.get("/api/hotels/{hotel_id}/availability", response_model=list[date])
+def hotel_availability(
+    hotel_id: Annotated[int, Path(gt=0, le=2**31 - 1)],
+    startDate: date,
+    endDate: date,
+    guestsCount: Annotated[int, Query(ge=1)] = 1,
+    timezoneName: Annotated[str, Query(max_length=100)] = "UTC",
+    arrivalDate: date | None = None,
+):
+    query = {"startDate": startDate, "endDate": endDate, "guestsCount": guestsCount,
+             "timezoneName": timezoneName}
+    if arrivalDate is not None:
+        query["arrivalDate"] = arrivalDate
+    return result_or_error(*forward(HOTEL, f"/hotels/{hotel_id}/availability", query=query))
 
 
 @app.post("/api/transfers/quote")
