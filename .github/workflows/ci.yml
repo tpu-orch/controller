@@ -1,0 +1,53 @@
+name: Travel controller
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install '.[test]'
+      - run: python -m unittest discover -s tests -v
+      - name: Check image build on pull requests
+        if: github.event_name == 'pull_request'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+
+  publish:
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Log in to GHCR
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - uses: docker/build-push-action@v6
+        id: build
+        with:
+          context: .
+          push: true
+          tags: ghcr.io/tpu-orch/controller:sha-${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/tpu-orch/controller
+            org.opencontainers.image.revision=${{ github.sha }}
+      - name: Report release digest
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: printf 'Controller image reference\n\n`ghcr.io/tpu-orch/controller@%s`\n' "$DIGEST" >> "$GITHUB_STEP_SUMMARY"
